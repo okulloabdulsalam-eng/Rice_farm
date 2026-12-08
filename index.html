@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0B5D1E">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.googleapis.com https://*.firebaseapp.com; frame-src https://*.firebaseapp.com https://accounts.google.com https://apis.google.com; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'">
   <title>Rice Farm</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon-192.png">
@@ -16,6 +16,7 @@
   <main id="main"><p>Opening your farm records...</p></main>
   <div id="toast" role="status" hidden></div>
   <noscript>Please turn on JavaScript to use this app.</noscript>
+  <script src="./firebase-config.js"></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>

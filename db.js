@@ -38,6 +38,20 @@ async function run(store, mode, work) {
 
 export const allRecords = () => run('records', 'readonly', s => s.getAll());
 export const putMany = records => run('records', 'readwrite', s => { records.forEach(r => s.put(r)); });
+// Read all records and save changes in one step.
+export async function change(decide) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('records', 'readwrite');
+    const store = tx.objectStore('records');
+    let writes = [];
+    const req = store.getAll();
+    req.onsuccess = () => { writes = decide(req.result); writes.forEach(r => store.put(r)); };
+    tx.oncomplete = () => resolve(writes.length);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
 export const getMeta = key => run('meta', 'readonly', s => s.get(key));
 export const setMeta = (key, value) => run('meta', 'readwrite', s => s.put(value, key));
 

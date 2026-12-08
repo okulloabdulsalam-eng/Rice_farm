@@ -1,10 +1,12 @@
 // Keeps a copy of the app on the phone so it opens without internet.
 // Change VERSION every time any app file changes.
 // This file only touches app files. It never touches your records.
-const VERSION = '1.0.0';
+const VERSION = '2.0.0';
 const CACHE = `ricefarm-app-${VERSION}`;
 const FILES = [
   './', './index.html', './styles.css', './app.js', './db.js', './logic.js', './guide.html',
+  './cloud.js', './sync.js', './lock.js', './firebase-config.js',
+  './firebase-app.js', './firebase-auth.js', './firebase-firestore-lite.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'
 ];
 
@@ -31,6 +33,13 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
+    // Your Firebase settings: take the newest when there is internet.
+    if (new URL(request.url).pathname.endsWith('/firebase-config.js')) {
+      try {
+        const fresh = await fetch(request.url, { cache: 'no-cache' });
+        if (fresh.ok) { await cache.put(request, fresh.clone()); return fresh; }
+      } catch { /* offline: use the saved copy */ }
+    }
     const saved = await cache.match(request, { ignoreSearch: true });
     if (saved) return saved;
     try {

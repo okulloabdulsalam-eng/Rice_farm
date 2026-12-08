@@ -1,5 +1,8 @@
 // Screens and buttons.
 import * as db from './db.js';
+import * as cloud from './cloud.js';
+import { syncOnce, pendingRecords, stateKey } from './sync.js';
+import { makePin, checkPin } from './lock.js';
 import {
   APP_VERSION, DEFAULT_SETTINGS, today, parseNumber, money, round2, costTotal,
   splitAmount, costForField, owedOn, makeBackup, readBackup, mergeRecords, countRecords
@@ -8,6 +11,9 @@ import {
 const main = document.getElementById('main');
 let records = [];
 let meta = {};
+let user = null;          // signed-in Google account
+let locked = false;
+const backup = { ready: false, busy: false, again: false, error: '', lastAt: 0, pending: 0, timer: 0 };
 
 // ---------- small helpers ----------
 
@@ -47,6 +53,8 @@ async function save(...changed) {
   await db.setMeta('changedAt', now);
   records = await db.allRecords();
   meta.changedAt = now;
+  await readBackupState();
+  queueSync();
 }
 
 function toast(text) {
@@ -130,11 +138,167 @@ function searchList(items, textOf, draw, placeholder, summary) {
 // ---------- backup status ----------
 
 function status() {
-  const backed = meta.fileBackupAt;
-  const fresh = backed && backed >= (meta.changedAt || 0);
-  return h('button', { class: `status ${fresh ? 'ok' : ''}`, type: 'button', onclick: () => go('#/backup') },
-    h('b', {}, fresh ? '✓ Saved on phone and downloaded to a file' : '⚠ Saved on phone only'),
-    h('span', {}, backed ? `Last file backup: ${niceTime(backed)}` : 'No backup yet. Tap to make one.'));
+  let ok, head, line;
+  if (user) {
+    ok = backup.lastAt && !backup.pending;
+    head = ok ? '✓ Backed up' : '⚠ Saved on phone only';
+    const last = backup.lastAt ? `Last backup: ${niceTime(backup.lastAt)}` : 'Not backed up yet.';
+    const why = backup.busy ? 'Backing up now...' : ok ? '' : backup.error || `${backup.pending} change(s) waiting to back up.`;
+    line = [last, why].filter(Boolean).join(' · ');
+  } else {
+    const file = meta.fileBackupAt;
+    ok = file && file >= (meta.changedAt || 0);
+    head = ok ? '✓ Saved on phone and downloaded to a file' : '⚠ Saved on phone only';
+    line = file ? `Last file backup: ${niceTime(file)}` : 'No backup yet. Tap to make one.';
+  }
+  return h('button', { class: `status ${ok ? 'ok' : ''}`, type: 'button', onclick: () => go('#/backup') },
+    h('b', {}, head), h('span', {}, line));
+}
+
+const redrawStatus = () => { if (!locked) document.querySelector('.status')?.replaceWith(status()); };
+
+async function readBackupState() {
+  if (!user) return;
+  const state = (await db.getMeta(stateKey(user.uid))) || {};
+  backup.lastAt = state.lastAt || 0;
+  backup.pending = pendingRecords(records, state.pushed).length;
+}
+
+function queueSync(delay = 2000) {
+  clearTimeout(backup.timer);
+  if (user && backup.ready) backup.timer = setTimeout(sync, delay);
+}
+
+async function sync() {
+  if (!user || !backup.ready) return;
+  if (!navigator.onLine) { backup.error = 'Waiting for internet.'; redrawStatus(); return; }
+  if (backup.busy) { backup.again = true; return; }
+  backup.busy = true;
+  backup.error = '';
+  redrawStatus();
+  let received = 0;
+  try {
+    received = await syncOnce({ db, remote: cloud, uid: user.uid });
+  } catch (err) {
+    backup.error = cloud.explain(err);
+  }
+  records = await db.allRecords();
+  await readBackupState();
+  backup.busy = false;
+  refresh(received);
+  if (backup.again) { backup.again = false; queueSync(); }
+}
+
+// Redraw after cloud changes, but never wipe a form being filled in.
+function refresh(received) {
+  if (locked || document.querySelector('dialog')) return;
+  const route = location.hash.replace(/^#\/?/, '');
+  if (route === 'backup' || (received && ['', 'fields', 'seasons', 'costs', 'more'].includes(route))) render();
+  else redrawStatus();
+}
+
+async function onUser(next) {
+  if (next && meta.owner && meta.owner.uid !== next.uid && records.length) {
+    const yes = await ask(`The records on this phone belong to ${meta.owner.email}. Copy them into ${next.email}?`, 'Yes, copy them', true);
+    if (!yes) { await cloud.signOut(); return; }
+  }
+  user = next;
+  backup.error = '';
+  if (user) {
+    meta.owner = user;
+    await db.setMeta('owner', user);
+    await readBackupState();
+    queueSync(0);
+  }
+  refresh(0);
+  if (location.hash === '#/backup') render();
+}
+
+async function signIn() {
+  try { await cloud.signIn(); }
+  catch (err) { await ask(cloud.explain(err), 'OK'); }
+}
+
+async function signOut() {
+  const warn = backup.pending ? ` ${backup.pending} change(s) are NOT backed up yet.` : '';
+  if (!await ask(`Sign out? Records stay on this phone, but backup stops.${warn}`, 'Yes, sign out')) return;
+  await cloud.signOut();
+}
+
+// ---------- PIN lock ----------
+
+const pinBox = label => h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: 8, 'aria-label': label });
+
+function lockScreen() {
+  const pin = pinBox('PIN');
+  return [
+    title('🔒 Locked'),
+    form(async () => {
+      const wait = Math.ceil(((meta.pinWaitUntil || 0) - Date.now()) / 1000);
+      if (wait > 0) throw new Error(`Too many wrong tries. Wait ${wait} seconds.`);
+      if (!await checkPin(pin.value, meta.pin)) {
+        meta.pinFails = (meta.pinFails || 0) + 1;
+        if (meta.pinFails >= 5) meta.pinWaitUntil = Date.now() + 30000;
+        await db.setMeta('pinFails', meta.pinFails);
+        await db.setMeta('pinWaitUntil', meta.pinWaitUntil || 0);
+        pin.value = '';
+        throw new Error('Wrong PIN.');
+      }
+      await unlock();
+    }, '🔓 Open', field('Type your PIN', pin)),
+    button('❓ Forgot PIN', forgotPin)
+  ];
+}
+
+async function unlock() {
+  locked = false;
+  meta.pinFails = 0;
+  await db.setMeta('pinFails', 0);
+  render();
+}
+
+async function forgotPin() {
+  if (!user || !navigator.onLine) {
+    await ask(user ? 'Turn on internet, then try again.' : 'You need to have signed in with Google before to reset the PIN.', 'OK');
+    return;
+  }
+  try { await cloud.confirmOwner(); }
+  catch (err) { await ask(cloud.explain(err), 'OK'); return; }
+  meta.pin = null;
+  await db.setMeta('pin', null);
+  await unlock();
+  toast('PIN removed. You can set a new one.');
+}
+
+function pinScreen() {
+  const old = pinBox('Current PIN');
+  const one = pinBox('New PIN');
+  const two = pinBox('Type new PIN again');
+  const checkOld = async () => {
+    if (meta.pin && !await checkPin(old.value, meta.pin)) throw new Error('Current PIN is wrong.');
+  };
+  return [
+    backButton('#/backup'), title('PIN Lock'),
+    card(h('p', {}, 'The PIN stops others opening this app. Keep your phone screen lock on too.'),
+      !user ? h('p', { class: 'owe' }, 'You are not signed in. If you forget the PIN, you cannot reset it. Sign in first.') : null),
+    form(async () => {
+      await checkOld();
+      if (!/^\d{4,8}$/.test(one.value)) throw new Error('The PIN must be 4 to 8 numbers.');
+      if (one.value !== two.value) throw new Error('The two new PINs are not the same.');
+      meta.pin = await makePin(one.value);
+      await db.setMeta('pin', meta.pin);
+      toast('PIN saved');
+      go('#/backup');
+    }, '✓ Save PIN',
+      meta.pin ? field('Current PIN', old) : null, field('New PIN (4 to 8 numbers)', one), field('Type new PIN again', two)),
+    meta.pin ? button('🔓 Remove PIN', async () => {
+      try { await checkOld(); } catch { await ask('Type your current PIN first.', 'OK'); return; }
+      meta.pin = null;
+      await db.setMeta('pin', null);
+      toast('PIN removed');
+      go('#/backup');
+    }) : null
+  ];
 }
 
 // ---------- screens ----------
@@ -511,6 +675,8 @@ async function restoreFile(file) {
     records = await db.allRecords();
     meta.changedAt = Date.now();
     await db.setMeta('changedAt', meta.changedAt);
+    await readBackupState();
+    queueSync(0);
     render();
     toast(writes.length ? 'Your records are restored' : 'Everything in this file is already here');
   } catch (err) {
@@ -529,12 +695,20 @@ function backupScreen() {
   navigator.storage?.persisted?.().then(yes => {
     safe.textContent = yes ? 'Phone storage is protected from automatic clean-up.' : 'Tip: install the app so the phone is less likely to clear its data.';
   });
+  const account = !cloud.isSetUp()
+    ? card(h('p', {}, 'Google backup is not set up yet. Open Help, part G.'), button('❓ Open Help', () => { location.href = './guide.html#cloud'; }))
+    : !backup.ready
+      ? card(h('p', {}, 'Google backup could not start. Close the app and open it again.'))
+      : user
+        ? card(h('p', {}, `Signed in as ${user.email}`), button('☁ Back Up Now', sync, 'primary'), button('Sign Out', signOut))
+        : button('Sign in with Google', signIn, 'primary');
   return [
-    backButton('#/'), title('Backup'), status(),
-    card(h('p', {}, `On this phone: ${n.season} season(s), ${n.field} field(s), ${n.cost} cost(s).`), safe),
-    button('⬇ Download My Data', downloadData, 'primary'),
+    backButton('#/'), title('Backup'), status(), account,
+    card(h('p', {}, `On this phone: ${n.season} season(s), ${n.field} field(s), ${n.cost} cost(s).`), safe,
+      meta.fileBackupAt ? h('p', {}, `Last file download: ${niceTime(meta.fileBackupAt)}`) : null),
+    button('⬇ Download My Data', downloadData),
     button('⬆ Restore from File', () => picker.click()), picker,
-    card(h('p', {}, 'Automatic Google backup and PIN lock come in Stage 2. Until then, download your data often and send the file to your email or Google Drive.'))
+    button('🔒 PIN Lock', () => go('#/pin'))
   ];
 }
 
@@ -550,6 +724,7 @@ function screenFor(hash) {
   if (a === 'costs') return costsScreen();
   if (a === 'cost') return b === 'new' ? costForm(null, c) : costForm(b);
   if (a === 'backup') return backupScreen();
+  if (a === 'pin') return pinScreen();
   if (a === 'more') return moreScreen();
   if (a === 'settings') return settingsScreen();
   if (a === 'soon') return soonScreen(b);
@@ -558,7 +733,7 @@ function screenFor(hash) {
 
 function render() {
   document.querySelectorAll('dialog').forEach(d => d.remove());
-  main.replaceChildren(...[screenFor(location.hash)].flat(Infinity).filter(Boolean));
+  main.replaceChildren(...[locked ? lockScreen() : screenFor(location.hash)].flat(Infinity).filter(Boolean));
 }
 
 // ---------- install and updates ----------
@@ -598,13 +773,26 @@ async function startServiceWorker() {
 async function start() {
   try {
     records = await db.allRecords();
-    for (const key of ['changedAt', 'fileBackupAt', 'lastSeason']) meta[key] = await db.getMeta(key);
+    for (const key of ['changedAt', 'fileBackupAt', 'lastSeason', 'owner', 'pin', 'pinFails', 'pinWaitUntil']) meta[key] = await db.getMeta(key);
   } catch {
     main.textContent = 'This browser cannot save records. Open the app in Chrome, not in a private (Incognito) tab.';
     return;
   }
+  locked = Boolean(meta.pin);
   window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+  window.addEventListener('online', () => queueSync(0));
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    if (meta.pin && hiddenAt && Date.now() - hiddenAt > 60000) { locked = true; render(); }
+    queueSync();
+  });
+  setInterval(() => { if (backup.pending || backup.error) queueSync(0); }, 300000);
   render();
+  if (cloud.isSetUp()) {
+    cloud.init(onUser).then(() => { backup.ready = true; queueSync(0); refresh(0); })
+      .catch(err => { backup.error = cloud.explain(err); });
+  }
   navigator.storage?.persist?.();
   startServiceWorker().catch(() => {});
 }

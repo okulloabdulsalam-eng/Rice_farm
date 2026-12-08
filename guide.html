@@ -7,12 +7,13 @@
 <style>
 body { max-width: 680px; margin: 0 auto; padding: 16px; font: 18px/1.5 system-ui, sans-serif; color: #111; background: #fff; }
 h1 { font-size: 28px; } h2 { font-size: 22px; margin-top: 32px; border-bottom: 2px solid #0B5D1E; }
-li { margin-bottom: 8px; } a { color: #0B5D1E; font-weight: 700; }
+li { margin-bottom: 8px; } pre { overflow-x: auto; background: #F1F1F1; border: 1px solid #555; padding: 12px; font-size: 14px; } a { color: #0B5D1E; font-weight: 700; }
 </style>
 </head>
 <body>
 <p><a href="./index.html">← Back to the app</a></p>
-<h1>Help (Stage 1)</h1>
+<h1>Help (Stage 2)</h1>
+<p><a href="#cloud">Jump to G: Set up Google backup</a></p>
 
 <h2>A. Put the app online (once, on a computer)</h2>
 <p>This uses GitHub Pages. It is free and gives you an HTTPS address.</p>
@@ -54,7 +55,7 @@ li { margin-bottom: 8px; } a { color: #0B5D1E; font-weight: 700; }
 <li>Open your phone's <b>Files</b> app, find the file in <b>Downloads</b>, and share it to your email or Google Drive.</li>
 <li>Do this after every day that you add records.</li>
 </ol>
-<p><b>Important:</b> Stage 1 has no automatic cloud backup yet. If the phone is lost, or Chrome's data is cleared, only your backup file can bring records back.</p>
+<p>Also set up automatic Google backup (part G). Keep downloading a file now and then as a second safety copy.</p>
 
 <h2>E. Test recovery on a second phone (or your computer)</h2>
 <ol>
@@ -63,7 +64,7 @@ li { margin-bottom: 8px; } a { color: #0B5D1E; font-weight: 700; }
 <li>Press <b>Backup</b>, then <b>Restore from File</b>, choose the file, and press <b>Yes, restore</b>.</li>
 <li>Check that the number of seasons, fields and costs is the same on both.</li>
 </ol>
-<p>In Stage 1 the phone and computer do <b>not</b> update each other by themselves. Use one as your main device. Restoring adds records and never removes them.</p>
+<p>Restoring adds records and never removes them. With Google backup (part G) you do not need the file: just sign in.</p>
 
 <h2>F. Updating the app later</h2>
 <ol>
@@ -73,5 +74,70 @@ li { margin-bottom: 8px; } a { color: #0B5D1E; font-weight: 700; }
 <li>Wait about 10 minutes. Open the app with internet on. Press <b>Update Now</b> when it appears. If it does not, close the app and open it again.</li>
 </ol>
 <p>Updating keeps your records. Do not use "Clear data" in Chrome or phone settings, and do not change your web address.</p>
+<h2 id="cloud">G. Set up Google backup (once, on a computer)</h2>
+<p>Do not enter a bank card and do not press "Upgrade". The free plan is called <b>Spark</b>. Menu names at Google can change a little; use the search box at the top if you cannot find one.</p>
+<h3>1. Make the project</h3>
+<ol>
+<li>Go to <b>console.firebase.google.com</b> and sign in with your Google account.</li>
+<li>Press <b>Create a project</b>. Name it <b>rice-farm</b>. You can turn Analytics and AI help off.</li>
+<li>On the project page, add a <b>Web</b> app (the <b>&lt;/&gt;</b> icon). Name it <b>Rice Farm</b>. Do not tick Hosting.</li>
+<li>Google shows some code. Copy only the block from <b>const firebaseConfig = {</b> to <b>};</b></li>
+</ol>
+<h3>2. Turn on Google sign in</h3>
+<ol>
+<li>Open <b>Authentication</b>, press <b>Get started</b>, choose <b>Google</b>, turn on <b>Enable</b>, pick your email, press <b>Save</b>.</li>
+<li>In Authentication, open <b>Settings</b>, then <b>Authorized domains</b>, then <b>Add domain</b>. Type <b>YOURNAME.github.io</b> (no https, nothing after it).</li>
+</ol>
+<h3>3. Make the database and lock it to you</h3>
+<ol>
+<li>Open <b>Firestore Database</b> and press <b>Create database</b>. Choose <b>Standard</b> edition, keep the ID <b>(default)</b>, pick a location near you, and choose <b>Production mode</b>.</li>
+<li>Open the <b>Rules</b> tab. Delete everything and paste the text below.</li>
+<li>Change <b>YOUR_EMAIL@gmail.com</b> to your own Google email, in small letters. Press <b>Publish</b>.</li>
+</ol>
+<pre>rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/records/{recordId} {
+      allow read, write: if request.auth != null
+        &amp;&amp; request.auth.uid == userId
+        &amp;&amp; request.auth.token.email == 'YOUR_EMAIL@gmail.com';
+    }
+  }
+}</pre>
+<h3>4. Give the settings to your app</h3>
+<ol>
+<li>On github.com open <b>rice-farm</b>, press the file <b>firebase-config.js</b>, then the <b>pencil</b>.</li>
+<li>Delete the line <b>const firebaseConfig = null;</b> and paste your block there.</li>
+<li>Press <b>Commit changes</b>. Wait about 10 minutes.</li>
+<li>Open the app with internet, close it, open it again. Press <b>Backup</b>, then <b>Sign in with Google</b>.</li>
+<li>Wait for <b>✓ Backed up</b>.</li>
+</ol>
+<p>The settings block is not a password. It is safe in a public file because the rules decide who can read your data. Later app updates will not include firebase-config.js, so your settings stay.</p>
+<h3>Free limits</h3>
+<ul>
+<li>1 GB of storage.</li>
+<li>50,000 record reads and 20,000 record writes each day.</li>
+<li>10 GB of downloads each month.</li>
+<li>Photos come in Stage 5. They will be made small and share the 1 GB.</li>
+</ul>
+<p>Backup happens while the app is <b>open</b> and has internet. It does not run when the app is closed. After working offline, open the app where there is internet and wait for <b>✓ Backed up</b>.</p>
+
+<h2>H. Test recovery on a second phone</h2>
+<ol>
+<li>On phone 1, check that it shows <b>✓ Backed up</b>.</li>
+<li>On phone 2 (or your computer), open your web address and install the app.</li>
+<li>Press <b>Backup</b>, then <b>Sign in with Google</b> with the <b>same</b> account.</li>
+<li>Your seasons, fields and costs appear. Compare the counts on the Backup screen.</li>
+<li>Offline test: put phone 1 in Airplane mode and add a test cost. It shows <b>Saved on phone only</b>. Turn internet on with the app open. It changes to <b>Backed up</b>. Then open phone 2 and check the cost is there.</li>
+</ol>
+
+<h2>I. PIN lock</h2>
+<ol>
+<li>Press <b>Backup</b>, then <b>PIN Lock</b>. Sign in with Google first.</li>
+<li>Type 4 to 8 numbers twice and press <b>Save PIN</b>.</li>
+<li>The app asks for the PIN when opened, and after more than a minute away.</li>
+<li><b>Forgot PIN</b> asks you to sign in with Google again (needs internet).</li>
+</ol>
+<p>The PIN is light protection. It does not scramble your records, and someone who can use your Google account on the phone could reset it. Always keep your phone's own screen lock on.</p>
 </body>
 </html>
