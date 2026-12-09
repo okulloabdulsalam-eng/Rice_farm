@@ -5,6 +5,7 @@ import { syncOnce, pendingRecords, stateKey } from './sync.js';
 import { makePin, checkPin } from './lock.js';
 import { makeScreens } from './trade.js';
 import { makeStockScreens } from './stock.js';
+import { makeDiaryScreens } from './diary.js';
 import {
   APP_VERSION, DEFAULT_SETTINGS, today, parseNumber, money, round2, costTotal,
   splitAmount, costForField, balanceOn, makeBackup, readBackup, mergeRecords, countRecords, countText, METHODS
@@ -85,6 +86,7 @@ const backButton = to => button('← Back', () => go(to), 'back');
 const title = text => h('h1', {}, text);
 const card = (...kids) => h('div', { class: 'card' }, ...kids);
 
+const anyRecord = id => records.find(r => r.id === id);
 const input = (value = '', attrs = {}) => h('input', { type: 'text', autocomplete: 'off', value, ...attrs });
 const numberInput = (value, attrs = {}) => input(value ?? '', { inputmode: 'decimal', ...attrs });
 const select = (options, value, attrs = {}) =>
@@ -195,7 +197,7 @@ async function sync() {
 function refresh(received) {
   if (locked || document.querySelector('dialog')) return;
   const route = location.hash.replace(/^#\/?/, '');
-  if (route === 'backup' || (received && ['', 'fields', 'seasons', 'costs', 'more', 'sales', 'workers', 'land', 'money', 'iowe', 'owed', 'seeds', 'stock', 'stocklog'].includes(route))) render();
+  if (route === 'backup' || (received && ['', 'fields', 'seasons', 'costs', 'more', 'sales', 'workers', 'land', 'money', 'iowe', 'owed', 'seeds', 'stock', 'stocklog', 'diary', 'reminders'].includes(route))) render();
   else redrawStatus();
 }
 
@@ -306,8 +308,8 @@ function pinScreen() {
 // ---------- screens ----------
 
 const SOON = {
-  diary: ['Diary', 5], reports: ['Reports', 6],
-  reminders: ['Reminders', 5], budget: ['Season Budget', 6]
+  reports: ['Reports', 6],
+ budget: ['Season Budget', 6]
 };
 
 function tile(icon, label, path, soon) {
@@ -327,13 +329,14 @@ function homeScreen() {
     title(s.farmName),
     status(),
     start,
+    diary.nextJobCard(),
     h('div', { class: 'tiles' },
       tile('＋', 'Add Cost', '#/cost/new'),
       tile('💵', 'Add Sale', '#/sale/new'),
       tile('🗺️', 'My Fields', '#/fields'),
       tile('👥', 'Workers', '#/workers'),
       tile('📦', 'Stock', '#/stock'),
-      tile('📔', 'Diary', '#/soon/diary', true),
+      tile('📔', 'Diary', '#/note/new'),
       tile('📊', 'Reports', '#/soon/reports', true),
       tile('☁️', 'Backup', '#/backup')),
     button('☰ More', () => go('#/more'))
@@ -353,10 +356,11 @@ function moreScreen() {
     button('💰 Money, Loans and Debts', () => go('#/money'), 'row'),
     button('🌍 Land and Rent', () => go('#/land'), 'row'),
     button('🌱 Seeds and Planting', () => go('#/seeds'), 'row'),
+    button('⏰ Reminders', () => go('#/reminders'), 'row'),
     button('📅 Seasons', () => go('#/seasons'), 'row'),
     button('⚙️ Settings', () => go('#/settings'), 'row'),
     button('❓ Help', () => { location.href = './guide.html'; }, 'row'),
-    Object.entries(SOON).filter(([k]) => ['reminders', 'budget'].includes(k))
+    Object.entries(SOON).filter(([k]) => ['budget'].includes(k))
       .map(([k, [name]]) => button(`⏳ ${name} (coming soon)`, () => go(`#/soon/${k}`), 'row later'))
   ];
 }
@@ -366,8 +370,13 @@ async function remove(record, what, backTo, blockedReason) {
     blockedReason = 'This variety is in your planting records. Delete those first.';
   }
   if (blockedReason) { await ask(blockedReason, 'OK'); return; }
-  const linked = live('payment').filter(p => p.refId === record.id);
-  const also = linked.length ? ` Its ${linked.length} payment(s) will be deleted too.` : '';
+  const linked = [
+    ...live('payment').filter(p => p.refId === record.id),
+    ...live('photo').filter(p => p.diaryId === record.id),
+    ...live('reminder').filter(r => r.plantingId === record.id && !r.done)
+  ];
+  const also = linked.length
+    ? ` Its linked ${[...new Set(linked.map(l => `${l.type}(s)`))].join(' and ')} (${linked.length}) will be deleted too.` : '';
   if (!await ask(`Delete ${what}?${also} This cannot be undone.`, '🗑 Yes, delete', true)) return;
   await save(...[record, ...linked].map(r => ({ ...r, deleted: true })));
   toast('Deleted');
@@ -375,7 +384,7 @@ async function remove(record, what, backTo, blockedReason) {
 }
 
 const SPENDING = ['cost', 'work', 'land'];
-const using = test => [...SPENDING, 'sale', 'planting', 'harvest', 'milling', 'riceuse', 'stockuse'].flatMap(live).filter(test).length;
+const using = test => [...SPENDING, 'sale', 'planting', 'harvest', 'milling', 'riceuse', 'stockuse', 'diary'].flatMap(live).filter(test).length;
 // What one record is worth as a cost (rice paid to workers counts at the value you typed).
 const spent = r => (r.splits || []).reduce((a, s) => a + s.amount, 0);
 
@@ -715,7 +724,7 @@ function settingsScreen() {
 }
 
 async function downloadData() {
-  const data = makeBackup(await db.allRecords());
+  const data = makeBackup(await db.withData(await db.allRecords()));
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
   const stamp = new Date().toTimeString().slice(0, 5).replace(':', '');
   const link = h('a', { href: url, download: `rice-farm-backup-${today()}-${stamp}.json` });
@@ -769,6 +778,7 @@ function backupScreen() {
   return [
     backButton('#/'), title('Backup'), status(), account,
     card(h('p', {}, `On this phone: ${countText(n)}.`), safe,
+      n.photo ? h('p', {}, `Photos use about ${Math.max(1, Math.round(live('photo').reduce((a, p) => a + (p.bytes || 0), 0) / 1e6))} MB of the 1,000 MB free cloud space.`) : null,
       meta.fileBackupAt ? h('p', {}, `Last file download: ${niceTime(meta.fileBackupAt)}`) : null),
     button('⬇ Download My Data', downloadData),
     button('⬆ Restore from File', () => picker.click()), picker,
@@ -783,7 +793,13 @@ const trade = makeScreens({
   button, backButton, title, card, input, numberInput, select, field, form, readNumber, need,
   searchList, fieldPicker, seasonSelect, needSetup
 });
+const diary = makeDiaryScreens({
+  h, db, save, toast, ask, go, cash, niceDate, live, byId, anyRecord, settings, byName, remove, render: () => render(),
+  button, backButton, title, card, input, numberInput, select, field, form, readNumber, need,
+  searchList, seasonSelect, needSetup
+});
 const stock = makeStockScreens({
+  remindersFor: p => diary.remindersFor(p),
   h, db, save, toast, ask, go, cash, niceDate, live, byId, settings, byName, remove,
   button, backButton, title, card, input, numberInput, select, field, form, readNumber, need,
   searchList, fieldPicker, seasonSelect, needSetup
@@ -825,6 +841,11 @@ function screenFor(hash) {
   if (a === 'riceadd') return stock.riceUseForm(pick, true);
   if (a === 'stockin') return stock.stockInForm(pick);
   if (a === 'stockuse') return stock.stockUseForm(pick);
+  if (a === 'diary') return diary.diaryList();
+  if (a === 'note') return diary.diaryForm(pick);
+  if (a === 'reminders') return diary.remindersScreen();
+  if (a === 'reminder') return diary.reminderForm(pick);
+  if (a === 'rules') return diary.rulesScreen();
   if (a === 'backup') return backupScreen();
   if (a === 'pin') return pinScreen();
   if (a === 'more') return moreScreen();

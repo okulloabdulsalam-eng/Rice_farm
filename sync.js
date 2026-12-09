@@ -30,6 +30,19 @@ export function applyRemote(local, incoming, pushedBefore, firstTime, now = Date
 
 export const stateKey = uid => `sync:${uid}`;
 
+// Cloud uploads have a size limit, so photos go a few at a time.
+export function groups(records, maxCount = 400, maxBytes = 3000000) {
+  const out = [];
+  let size = 0;
+  for (const r of records) {
+    const bytes = (r.deleted ? 0 : r.bytes || 0) + 1000;
+    if (!out.length || out.at(-1).length >= maxCount || size + bytes > maxBytes) { out.push([]); size = 0; }
+    out.at(-1).push(r);
+    size += bytes;
+  }
+  return out;
+}
+
 export async function syncOnce({ db, remote, uid }) {
   const key = stateKey(uid);
   const state = (await db.getMeta(key)) || { cursor: 0, pushed: {} };
@@ -42,9 +55,8 @@ export async function syncOnce({ db, remote, uid }) {
     return result.writes;
   });
   const waiting = pendingRecords(await db.allRecords(), pushed);
-  for (let i = 0; i < waiting.length; i += 400) {
-    const part = waiting.slice(i, i + 400);
-    await remote.push(uid, part);
+  for (const part of groups(waiting)) {
+    await remote.push(uid, await db.withData(part));
     for (const r of part) pushed[r.id] = r.updatedAt;
     await db.setMeta(key, { ...state, pushed });
   }

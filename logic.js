@@ -1,6 +1,6 @@
 // Calculations and backup rules. No screen code here.
 
-export const APP_VERSION = '4.0.0';
+export const APP_VERSION = '5.0.0';
 
 export const DEFAULT_SETTINGS = {
   id: 'settings',
@@ -169,8 +169,54 @@ export function harvestWarnings(costs, seasonId, fieldIds, date) {
     .filter(c => c.date <= date && date < c.safe);
 }
 
+// Starting examples only. The farmer can change every number.
+export const DEFAULT_RULES = [
+  { key: 'weed1', title: 'First weeding', days: 21 },
+  { key: 'fert1', title: 'First fertilizer', days: 21 },
+  { key: 'spray', title: 'Check pests and spray if needed', days: 30 },
+  { key: 'weed2', title: 'Second weeding', days: 42 },
+  { key: 'fert2', title: 'Second fertilizer', days: 45 }
+];
+
+export function reminderPlan(planting, seed, rules, todayIso) {
+  const make = (key, title, date) => ({
+    id: `rem-${planting.id}-${key}`, type: 'reminder', plantingId: planting.id, title, date,
+    fieldId: planting.splits?.[0]?.fieldId || '', done: false, edited: false, note: ''
+  });
+  const out = rules.filter(r => r.days !== null && r.days !== undefined)
+    .map(r => make(r.key, r.title, addDays(planting.date, r.days)));
+  if (planting.date > todayIso) out.push(make('plant', planting.method, planting.date));
+  if (seed?.days) out.push(make('harvest', 'Harvest', addDays(planting.nurseryDate || planting.date, seed.days)));
+  return out;
+}
+
+export const dueList = reminders => reminders.filter(r => !r.done && !r.deleted).sort((a, b) => a.date.localeCompare(b.date));
+
+const compact = iso => iso.replaceAll('-', '');
+
+export function calendarLink(reminder) {
+  const q = new URLSearchParams({
+    action: 'TEMPLATE', text: reminder.title,
+    dates: `${compact(reminder.date)}/${compact(addDays(reminder.date, 1))}`, details: reminder.note || 'Rice farm job'
+  });
+  return `https://calendar.google.com/calendar/render?${q}`;
+}
+
+export function icsFile(reminders, now = new Date()) {
+  const clean = t => String(t).replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\r?\n/g, '\\n');
+  const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const events = reminders.flatMap(r => [
+    'BEGIN:VEVENT', `UID:${r.id}@rice-farm`, `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${compact(r.date)}`, `DTEND;VALUE=DATE:${compact(addDays(r.date, 1))}`,
+    `SUMMARY:${clean(r.title)}`,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${clean(r.title)}`, 'TRIGGER:PT7H', 'END:VALARM',
+    'END:VEVENT'
+  ]);
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Rice Farm//EN', ...events, 'END:VCALENDAR', ''].join('\r\n');
+}
+
 const KNOWN_TYPES = ['field', 'season', 'cost', 'sale', 'worker', 'work', 'land', 'loan', 'payment', 'move',
-  'seed', 'planting', 'harvest', 'milling', 'riceuse', 'stockin', 'stockuse'];
+  'seed', 'planting', 'harvest', 'milling', 'riceuse', 'stockin', 'stockuse', 'diary', 'photo', 'reminder'];
 
 export function makeBackup(records, now = new Date()) {
   return { app: 'rice-farm', format: 1, appVersion: APP_VERSION, savedAt: now.toISOString(), records };
@@ -216,4 +262,4 @@ export function countRecords(records) {
   return out;
 }
 
-export const countText = n => `${n.season} season(s), ${n.field} field(s), ${n.cost} cost(s), ${n.sale} sale(s), ${n.worker} worker(s), ${n.harvest} harvest(s)`;
+export const countText = n => `${n.season} season(s), ${n.field} field(s), ${n.cost} cost(s), ${n.sale} sale(s), ${n.worker} worker(s), ${n.harvest} harvest(s), ${n.diary} diary note(s), ${n.photo} photo(s)`;

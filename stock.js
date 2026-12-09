@@ -5,7 +5,7 @@ export function makeStockScreens(ui) {
   const {
     h, db, save, toast, ask, go, cash, niceDate, live, byId, settings, byName, remove,
     button, backButton, title, card, input, numberInput, select, field, form, readNumber, need,
-    searchList, fieldPicker, seasonSelect, needSetup
+    searchList, fieldPicker, seasonSelect, needSetup, remindersFor
   } = ui;
 
   const dateBox = value => h('input', { type: 'date', value: value ?? today() });
@@ -130,12 +130,14 @@ export function makeStockScreens(ui) {
         const item = from.chosen();
         if (item && item.unit !== 'kg') throw new Error('Choose a stock item counted in kg.');
         if (item && !await enough(item.left, used, 'kg')) return;
-        await save({
+        const record = {
           ...p, id: id || db.newId(), type: 'planting', seedId: seed.value, seasonId: season.value, splitMode: 'one', splits: [{ fieldId: where.value, amount: 0 }],
           method: method.value, nurseryDate: method.value === 'Transplanting' ? nursery.value : '', date: needDate(date),
           kg: used, item: item?.item || '', unit: item?.unit || '', germination: g, note: note.value.trim()
-        });
-        toast('Planting saved');
+        };
+        await save(record);
+        await remindersFor(record);
+        toast('Planting and reminders saved');
         go('#/seeds');
       }, '✓ Save Planting',
         field('Seed variety', seed), field('Season', season), field('Field', where), field('How planted', method),

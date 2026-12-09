@@ -12,7 +12,8 @@ li { margin-bottom: 8px; } pre { overflow-x: auto; background: #F1F1F1; border: 
 </head>
 <body>
 <p><a href="./index.html">← Back to the app</a></p>
-<h1>Help (Stage 4)</h1>
+<h1>Help (Stage 5)</h1>
+<p><a href="#stage5">New: diary, photos and reminders</a></p>
 <p><a href="#stage4">New: seeds, planting, harvest and stock</a></p>
 <p><a href="#stage3">New: sales, workers, land and money</a> · <a href="#cloud">Set up Google backup</a></p>
 
@@ -176,6 +177,23 @@ service cloud.firestore {
 <li><b>Harvest:</b> Stock, <b>Add Harvest</b>. One record for each field.</li>
 <li><b>Rice stock</b> goes down by itself for sales in kg (or bags with kg per bag) and for rice paid to workers or landlords. Use <b>Record Rice Used or Lost</b> for home use, seed saved, gifts and losses.</li>
 <li>A sale of <b>Seed</b> is taken from paddy. So record the sale of seed from paddy you have not already marked as <b>Seed saved</b>.</li>
+</ul>
+<h2 id="stage5">N. Update from Stage 4</h2>
+<ol>
+<li>Check <b>✓ Backed up</b> and press <b>Download My Data</b>. Do not skip this: this update changes how photos are stored.</li>
+<li>Upload all the Stage 5 files to GitHub. Keep your <b>firebase-config.js</b> there.</li>
+<li>Wait about 10 minutes. Close other windows of the app, open it and press <b>Update Now</b>. Update every device.</li>
+</ol>
+
+<h2>O. Diary, photos and reminders</h2>
+<ul>
+<li><b>Diary:</b> press Diary, choose what you saw, add a photo if useful, and Save Note.</li>
+<li><b>Photos</b> are made small (about 150 KB or less) to save space and data. Keep the original in your phone gallery if you need full quality.</li>
+<li><b>Mobile data:</b> photos use data when they back up, and a new phone downloads them all. Use Wi-Fi if you have many.</li>
+<li><b>Reminders</b> are made when you record a planting. For plantings saved earlier, open More, Reminders, <b>Make from Planting Dates</b>.</li>
+<li>The days are examples. Change them with <b>Change Reminder Days</b>, or edit one reminder. A reminder you edited is not moved again.</li>
+<li><b>Alarms:</b> the app cannot ring when closed. Press <b>Add to Google Calendar</b> (needs internet). On a computer you can instead use <b>Save Calendar File</b> and import it in Google Calendar's settings.</li>
+<li>Loans with a "Pay back by" date show in reminders by themselves.</li>
 </ul>
 </body>
 </html>

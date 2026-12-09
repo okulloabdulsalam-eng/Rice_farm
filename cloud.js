@@ -31,7 +31,7 @@ const folder = uid => S.collection(store, 'users', uid, 'records');
 // Get records changed in the cloud since last time.
 export async function pull(uid, since) {
   const query = since
-    ? S.query(folder(uid), S.where('syncedAt', '>', S.Timestamp.fromMillis(since - 5000)), S.orderBy('syncedAt'))
+    ? S.query(folder(uid), S.where('syncedAt', '>', S.Timestamp.fromMillis(since + 1)), S.orderBy('syncedAt'))
     : folder(uid);
   const found = await S.getDocs(query);
   let cursor = since;
