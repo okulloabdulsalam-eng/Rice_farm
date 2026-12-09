@@ -1,6 +1,6 @@
 // Calculations and backup rules. No screen code here.
 
-export const APP_VERSION = '6.0.0';
+export const APP_VERSION = '6.1.0';
 
 export const DEFAULT_SETTINGS = {
   id: 'settings',

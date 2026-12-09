@@ -232,6 +232,18 @@ async function signOut() {
 
 // ---------- PIN lock ----------
 
+// Remembers that the PIN was typed, until the app is fully closed.
+const UNLOCKED = 'rice-farm-unlocked';
+const wasUnlocked = () => { try { return sessionStorage.getItem(UNLOCKED) === meta.pin?.salt; } catch { return false; } };
+const rememberUnlocked = () => { try { sessionStorage.setItem(UNLOCKED, meta.pin.salt); } catch { /* ask again next time */ } };
+const forgetUnlocked = () => { try { sessionStorage.removeItem(UNLOCKED); } catch { /* nothing saved */ } };
+
+function lockNow() {
+  forgetUnlocked();
+  locked = true;
+  render();
+}
+
 const pinBox = label => h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: 8, 'aria-label': label });
 
 function lockScreen() {
@@ -257,6 +269,7 @@ function lockScreen() {
 
 async function unlock() {
   locked = false;
+  if (meta.pin) rememberUnlocked();
   meta.pinFails = 0;
   await db.setMeta('pinFails', 0);
   render();
@@ -292,6 +305,7 @@ function pinScreen() {
       if (one.value !== two.value) throw new Error('The two new PINs are not the same.');
       meta.pin = await makePin(one.value);
       await db.setMeta('pin', meta.pin);
+      rememberUnlocked();
       toast('PIN saved');
       go('#/backup');
     }, '✓ Save PIN',
@@ -772,7 +786,8 @@ function backupScreen() {
       meta.fileBackupAt ? h('p', {}, `Last file download: ${niceTime(meta.fileBackupAt)}`) : null),
     button('⬇ Download My Data', downloadData),
     button('⬆ Restore from File', () => picker.click()), picker,
-    button('🔒 PIN Lock', () => go('#/pin'))
+    button('🔒 PIN Lock', () => go('#/pin')),
+    meta.pin ? button('🔐 Lock Now', lockNow) : null
   ];
 }
 
@@ -898,14 +913,11 @@ async function start() {
     main.textContent = 'This browser cannot save records. Open the app in Chrome, not in a private (Incognito) tab.';
     return;
   }
-  locked = Boolean(meta.pin);
+  locked = Boolean(meta.pin) && !wasUnlocked();
   window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
   window.addEventListener('online', () => queueSync(0));
-  let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
-    if (meta.pin && hiddenAt && Date.now() - hiddenAt > 60000) { locked = true; render(); }
-    queueSync();
+    if (document.visibilityState === 'visible') queueSync();
   });
   setInterval(() => { if (backup.pending || backup.error) queueSync(0); }, 300000);
   render();
