@@ -4,6 +4,7 @@ import * as cloud from './cloud.js';
 import { syncOnce, pendingRecords, stateKey } from './sync.js';
 import { makePin, checkPin } from './lock.js';
 import { makeScreens } from './trade.js';
+import { makeStockScreens } from './stock.js';
 import {
   APP_VERSION, DEFAULT_SETTINGS, today, parseNumber, money, round2, costTotal,
   splitAmount, costForField, balanceOn, makeBackup, readBackup, mergeRecords, countRecords, countText, METHODS
@@ -194,7 +195,7 @@ async function sync() {
 function refresh(received) {
   if (locked || document.querySelector('dialog')) return;
   const route = location.hash.replace(/^#\/?/, '');
-  if (route === 'backup' || (received && ['', 'fields', 'seasons', 'costs', 'more', 'sales', 'workers', 'land', 'money', 'iowe', 'owed'].includes(route))) render();
+  if (route === 'backup' || (received && ['', 'fields', 'seasons', 'costs', 'more', 'sales', 'workers', 'land', 'money', 'iowe', 'owed', 'seeds', 'stock', 'stocklog'].includes(route))) render();
   else redrawStatus();
 }
 
@@ -305,8 +306,7 @@ function pinScreen() {
 // ---------- screens ----------
 
 const SOON = {
-  stock: ['Stock', 4], diary: ['Diary', 5], reports: ['Reports', 6],
-  seeds: ['Seeds', 4],
+  diary: ['Diary', 5], reports: ['Reports', 6],
   reminders: ['Reminders', 5], budget: ['Season Budget', 6]
 };
 
@@ -332,7 +332,7 @@ function homeScreen() {
       tile('💵', 'Add Sale', '#/sale/new'),
       tile('🗺️', 'My Fields', '#/fields'),
       tile('👥', 'Workers', '#/workers'),
-      tile('📦', 'Stock', '#/soon/stock', true),
+      tile('📦', 'Stock', '#/stock'),
       tile('📔', 'Diary', '#/soon/diary', true),
       tile('📊', 'Reports', '#/soon/reports', true),
       tile('☁️', 'Backup', '#/backup')),
@@ -352,15 +352,19 @@ function moreScreen() {
     button('🧾 All Sales and Receipts', () => go('#/sales'), 'row'),
     button('💰 Money, Loans and Debts', () => go('#/money'), 'row'),
     button('🌍 Land and Rent', () => go('#/land'), 'row'),
+    button('🌱 Seeds and Planting', () => go('#/seeds'), 'row'),
     button('📅 Seasons', () => go('#/seasons'), 'row'),
     button('⚙️ Settings', () => go('#/settings'), 'row'),
     button('❓ Help', () => { location.href = './guide.html'; }, 'row'),
-    Object.entries(SOON).filter(([k]) => ['seeds', 'reminders', 'budget'].includes(k))
+    Object.entries(SOON).filter(([k]) => ['reminders', 'budget'].includes(k))
       .map(([k, [name]]) => button(`⏳ ${name} (coming soon)`, () => go(`#/soon/${k}`), 'row later'))
   ];
 }
 
 async function remove(record, what, backTo, blockedReason) {
+  if (record.type === 'seed' && live('planting').some(p => p.seedId === record.id)) {
+    blockedReason = 'This variety is in your planting records. Delete those first.';
+  }
   if (blockedReason) { await ask(blockedReason, 'OK'); return; }
   const linked = live('payment').filter(p => p.refId === record.id);
   const also = linked.length ? ` Its ${linked.length} payment(s) will be deleted too.` : '';
@@ -371,7 +375,7 @@ async function remove(record, what, backTo, blockedReason) {
 }
 
 const SPENDING = ['cost', 'work', 'land'];
-const using = test => [...SPENDING, 'sale'].flatMap(live).filter(test).length;
+const using = test => [...SPENDING, 'sale', 'planting', 'harvest', 'milling', 'riceuse', 'stockuse'].flatMap(live).filter(test).length;
 // What one record is worth as a cost (rice paid to workers counts at the value you typed).
 const spent = r => (r.splits || []).reduce((a, s) => a + s.amount, 0);
 
@@ -387,7 +391,7 @@ function fieldsScreen() {
         button('✎ Edit', () => go(`#/field/${f.id}/edit`)),
         button('🗑 Delete', () => {
           const n = using(c => costForFieldExists(c, f.id));
-          remove(f, `the field "${f.name}"`, '#/fields', n && `"${f.name}" has ${n} cost, sale, work or land record(s). Delete or move those first.`);
+          remove(f, `the field "${f.name}"`, '#/fields', n && `"${f.name}" has ${n} record(s). Delete or move those first.`);
         }))
     ), 'Search fields'),
     button('＋ Add Field', () => go('#/field/new'), 'primary'),
@@ -451,7 +455,7 @@ function seasonsScreen() {
         button('✎ Edit', () => go(`#/season/${s.id}/edit`)),
         button('🗑 Delete', () => {
           const n = using(c => c.seasonId === s.id);
-          remove(s, `the season "${s.name}"`, '#/seasons', n && `"${s.name}" has ${n} cost, sale, work or land record(s). Delete or move those first.`);
+          remove(s, `the season "${s.name}"`, '#/seasons', n && `"${s.name}" has ${n} record(s). Delete or move those first.`);
         }))
     ), 'Search seasons'),
     button('＋ Add Season', () => go('#/season/new'), 'primary')
@@ -507,17 +511,23 @@ function fieldPicker(record, presetField, thing) {
     amount: numberInput(shared && costForFieldExists(record, f.id) ? costForField(record, f.id) : '', { 'aria-label': `Amount for ${f.name}` }),
     show: h('b', {})
   }));
-  const splitBox = h('fieldset', {}, h('legend', {}, `Share this ${thing}`),
+  const splitBox = h('fieldset', {}, h('legend', {}, thing === 'use' ? 'Which fields?' : `Share this ${thing}`),
     field('How to share', mode),
     rows.map(r => h('div', { class: 'split' }, h('label', { class: 'tick' }, r.tick, h('span', {}, r.f.name)), r.amount, r.show)));
 
   return {
     parts: [field('Field', where), splitBox],
+    fieldIds: () => (where.value === 'shared' ? rows.filter(r => r.tick.checked).map(r => r.f.id) : [where.value]),
     listen(fn) {
       [where, mode, ...rows.map(r => r.tick)].forEach(el => el.addEventListener('change', fn));
     },
     update(total) {
       splitBox.hidden = where.value !== 'shared';
+      if (thing === 'use') {
+        mode.parentElement.hidden = true;
+        for (const r of rows) r.amount.hidden = r.show.hidden = true;
+        return;
+      }
       const parts = splitAmount(total, rows.filter(r => r.tick.checked).map(r => r.f), mode.value);
       for (const r of rows) {
         const custom = mode.value === 'custom';
@@ -530,6 +540,7 @@ function fieldPicker(record, presetField, thing) {
       if (where.value !== 'shared') return { splitMode: 'one', splits: [{ fieldId: where.value, amount: total }] };
       const chosen = rows.filter(r => r.tick.checked);
       if (!chosen.length) throw new Error('Tick at least one field.');
+      if (thing === 'use') return { splitMode: 'equal', splits: chosen.map(r => ({ fieldId: r.f.id, amount: 0 })) };
       if (mode.value !== 'custom') return { splitMode: mode.value, splits: splitAmount(total, chosen.map(r => r.f), mode.value) };
       const splits = chosen.map(r => ({ fieldId: r.f.id, amount: readNumber(r.amount, r.f.name, true) }));
       const sum = round2(splits.reduce((a, x) => a + x.amount, 0));
@@ -539,7 +550,10 @@ function fieldPicker(record, presetField, thing) {
   };
 }
 
+const STOCK_TYPES = ['Seed', 'Fertilizer', 'Manure', 'Herbicide', 'Pesticide', 'Fungicide', 'Fuel', 'Bags', 'Tarpaulins'];
+
 function costForm(id, presetField) {
+  const forStock = presetField === 'stock';
   const c = id ? byId(id) : {};
   if (!c) return costsScreen();
   const s = settings();
@@ -550,7 +564,7 @@ function costForm(id, presetField) {
 
   const date = h('input', { type: 'date', value: c.date || today() });
   const season = seasonSelect(c.seasonId);
-  const picker = fieldPicker(id ? c : null, presetField, 'cost');
+  const picker = fieldPicker(id ? c : null, forStock ? null : presetField, 'cost');
   const kind = select([['', 'Choose...'], ...withCurrent(s.costTypes, c.costType).map(x => [x, x])], c.costType || '');
   const qty = numberInput(c.quantity, { placeholder: 'Empty = one payment' });
   const unit = select([['', '-'], ...withCurrent(s.units, c.unit).map(x => [x, x])], c.unit || '');
@@ -561,6 +575,18 @@ function costForm(id, presetField) {
   const wait = numberInput(c.waitDays, { placeholder: 'Sprays and chemicals' });
   const note = input(c.note, { placeholder: 'Can be empty' });
   const totalLine = h('div', { class: 'total', 'aria-live': 'polite' });
+  const toStock = h('input', { type: 'checkbox', checked: Boolean(c.stockItem) || forStock });
+  const stockName = input(c.stockItem, { placeholder: 'e.g. Urea' });
+  const stockTick = h('label', { class: 'tick' }, toStock, h('span', {}, 'Add to input stock'));
+  const stockRow = field('Item name in stock', stockName);
+  const showStock = () => { stockRow.hidden = !toStock.checked; };
+  toStock.addEventListener('change', showStock);
+  kind.addEventListener('change', () => {
+    if (!id) toStock.checked = forStock || STOCK_TYPES.includes(kind.value);
+    if (!stockName.value && STOCK_TYPES.includes(kind.value)) stockName.placeholder = kind.value;
+    showStock();
+  });
+  showStock();
 
   let paidTouched = Boolean(id) && c.paid !== c.total;
   const total = () => {
@@ -588,19 +614,25 @@ function costForm(id, presetField) {
       if (t <= 0) throw new Error('The total must be more than 0.');
       const paidNow = readNumber(paid, 'Paid now') ?? 0;
       if (round2(paidNow + later) > t) throw new Error('Money paid is more than the total.');
+      const bought = parseNumber(qty.value);
+      // A single payment with no quantity cannot go into stock.
+      if (toStock.checked && (forStock || stockName.value.trim()) && !(bought > 0 && unit.value)) {
+        throw new Error('To add to stock, fill in Quantity and Unit.');
+      }
+      const stockItem = toStock.checked && bought > 0 && unit.value ? stockName.value.trim() || costType : '';
       await save({
-        ...c, id: id || db.newId(), type: 'cost', date: date.value, seasonId: season.value, ...picker.read(t), costType,
+        ...c, id: id || db.newId(), type: 'cost', stockItem, date: date.value, seasonId: season.value, ...picker.read(t), costType,
         quantity: parseNumber(qty.value), unit: unit.value, unitPrice: parseNumber(price.value), total: t, paid: paidNow,
         method: method.value, payee: payee.value.trim(), waitDays: readNumber(wait, 'Waiting days'), note: note.value.trim()
       });
       toast(`Cost saved: ${cash(t)}`);
-      go('#/costs');
+      go(forStock ? '#/stock' : '#/costs');
     }, '✓ Save Cost',
       field('Date', date), field('Season', season), picker.parts,
       field('Cost type', kind),
       h('div', { class: 'two' }, field('Quantity', qty), field('Unit', unit)),
       field(`Price per unit (${s.currency})`, price),
-      totalLine,
+      totalLine, stockTick, stockRow,
       field('Paid now (change it if you still owe)', paid),
       field('How paid', method),
       field('Paid to / owed to', payee),
@@ -751,6 +783,11 @@ const trade = makeScreens({
   button, backButton, title, card, input, numberInput, select, field, form, readNumber, need,
   searchList, fieldPicker, seasonSelect, needSetup
 });
+const stock = makeStockScreens({
+  h, db, save, toast, ask, go, cash, niceDate, live, byId, settings, byName, remove,
+  button, backButton, title, card, input, numberInput, select, field, form, readNumber, need,
+  searchList, fieldPicker, seasonSelect, needSetup
+});
 
 function screenFor(hash) {
   const [a = '', b, c] = hash.replace(/^#\/?/, '').split('/');
@@ -776,6 +813,18 @@ function screenFor(hash) {
   if (a === 'owed') return trade.owedScreen();
   if (a === 'loanform') return trade.loanForm(b === 'new' ? null : b);
   if (a === 'move') return trade.moveScreen();
+  const pick = b === 'new' ? null : b;
+  if (a === 'seeds') return stock.seedsScreen();
+  if (a === 'seed') return stock.seedForm(pick);
+  if (a === 'planting') return stock.plantingForm(pick);
+  if (a === 'stock') return stock.stockScreen();
+  if (a === 'stocklog') return stock.stockLog();
+  if (a === 'harvest') return stock.harvestForm(pick);
+  if (a === 'milling') return stock.millingForm(pick);
+  if (a === 'riceuse') return stock.riceUseForm(pick, false);
+  if (a === 'riceadd') return stock.riceUseForm(pick, true);
+  if (a === 'stockin') return stock.stockInForm(pick);
+  if (a === 'stockuse') return stock.stockUseForm(pick);
   if (a === 'backup') return backupScreen();
   if (a === 'pin') return pinScreen();
   if (a === 'more') return moreScreen();

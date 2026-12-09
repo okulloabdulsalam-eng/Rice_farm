@@ -12,7 +12,8 @@ li { margin-bottom: 8px; } pre { overflow-x: auto; background: #F1F1F1; border: 
 </head>
 <body>
 <p><a href="./index.html">← Back to the app</a></p>
-<h1>Help (Stage 3)</h1>
+<h1>Help (Stage 4)</h1>
+<p><a href="#stage4">New: seeds, planting, harvest and stock</a></p>
 <p><a href="#stage3">New: sales, workers, land and money</a> · <a href="#cloud">Set up Google backup</a></p>
 
 <h2>A. Put the app online (once, on a computer)</h2>
@@ -157,6 +158,24 @@ service cloud.firestore {
 <li><b>Debts:</b> to record a supplier debt, add the cost and make "Paid now" smaller than the total.</li>
 <li><b>Loans:</b> enter money received and the total to repay. Do not add the interest under Add Cost; Reports will count it.</li>
 <li><b>Rice:</b> rice given to workers or landlords is noted here. It will be taken off your rice stock when Stock is added in Stage 4.</li>
+</ul>
+<h2 id="stage4">L. Update from Stage 3</h2>
+<ol>
+<li>Check <b>✓ Backed up</b> and press <b>Download My Data</b>.</li>
+<li>Upload all the Stage 4 files to GitHub. Keep your <b>firebase-config.js</b> there.</li>
+<li>Wait about 10 minutes, then press <b>Update Now</b> on each device.</li>
+</ol>
+
+<h2>M. Seeds, harvest and stock</h2>
+<ul>
+<li><b>Start:</b> press Stock, then <b>Add Input You Already Have</b> and <b>Add Rice Already in Store</b>.</li>
+<li><b>Buying inputs:</b> press <b>Add Input Bought</b> (or Add Cost and tick "Add to input stock"). Use the same item name and unit each time, so the amounts add up. Costs saved before this update are not in stock; edit them if you want them counted.</li>
+<li><b>Planting:</b> More, Seeds and Planting. Add the variety once, then <b>Record Planting</b>. The planting date will be used for reminders in Stage 5.</li>
+<li><b>Land preparation, weeding, spraying and other jobs:</b> record the money under Add Cost, or the worker's pay under Workers.</li>
+<li><b>Waiting period:</b> when you spray, fill in "Days to wait before harvest". The app warns you if you record a harvest too early.</li>
+<li><b>Harvest:</b> Stock, <b>Add Harvest</b>. One record for each field.</li>
+<li><b>Rice stock</b> goes down by itself for sales in kg (or bags with kg per bag) and for rice paid to workers or landlords. Use <b>Record Rice Used or Lost</b> for home use, seed saved, gifts and losses.</li>
+<li>A sale of <b>Seed</b> is taken from paddy. So record the sale of seed from paddy you have not already marked as <b>Seed saved</b>.</li>
 </ul>
 </body>
 </html>

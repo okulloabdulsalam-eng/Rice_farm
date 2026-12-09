@@ -1,5 +1,5 @@
 // Stage 3 screens: sales, payments, receipts, workers, land, loans and money.
-import { today, parseNumber, round2, costTotal, balanceOn, paidOn, workerBalance, moneyBalances, METHODS } from './logic.js';
+import { today, parseNumber, round2, costTotal, balanceOn, paidOn, workerBalance, moneyBalances, METHODS, RICE } from './logic.js';
 
 export function makeScreens(ui) {
   const {
@@ -172,6 +172,7 @@ export function makeScreens(ui) {
     const method = methodSelect();
     const rice = numberInput('', { placeholder: 'Empty if none' });
     const note = input('', { placeholder: worker ? 'e.g. advance for school fees' : 'Can be empty' });
+    const which = select(RICE.slice(0, 2).map(p => [p, p]), 'Paddy');
     return [
       backButton(setup.back(r)), title(setup.heading),
       card(h('h2', {}, setup.who(r)),
@@ -183,12 +184,12 @@ export function makeScreens(ui) {
         const kg = setup.rice ? readNumber(rice, 'Rice given') ?? 0 : 0;
         if (money <= 0 && kg <= 0) throw new Error(setup.rice ? 'Type an amount of money or rice.' : 'Type an amount.');
         if (!worker && money > due) throw new Error(`The balance is only ${cash(due)}.`);
-        await save({ id: db.newId(), type: 'payment', kind, refId: id, date: needDate(date), amount: money, method: method.value, riceKg: kg, note: note.value.trim() });
+        await save({ id: db.newId(), type: 'payment', kind, refId: id, date: needDate(date), amount: money, method: method.value, riceKg: kg, riceProduct: kg ? which.value : '', note: note.value.trim() });
         toast('Payment saved');
         go(setup.back(r));
       }, setup.save,
         field('Date', date), field(`Money (${settings().currency})`, amount), field('Cash or mobile money', method),
-        setup.rice ? field('Rice given (kg)', rice) : null, field('Note', note)),
+        setup.rice ? [field('Rice given (kg)', rice), field('Which rice', which)] : null, field('Note', note)),
       mine.length ? card(h('h2', {}, 'Earlier payments'), mine.map(p => h('div', { class: 'item' },
         h('span', {}, `${niceDate(p.date)}: ${[p.amount ? `${cash(p.amount)} (${p.method})` : '', p.riceKg ? `${p.riceKg} kg rice` : ''].filter(Boolean).join(' + ')}${p.note ? `, ${p.note}` : ''}`),
         button('🗑 Delete', () => remove(p, 'this payment', `#/pay/${kind}/${id}`))))) : null

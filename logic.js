@@ -1,6 +1,6 @@
 // Calculations and backup rules. No screen code here.
 
-export const APP_VERSION = '3.0.0';
+export const APP_VERSION = '4.0.0';
 
 export const DEFAULT_SETTINGS = {
   id: 'settings',
@@ -102,7 +102,75 @@ export function moneyBalances(live) {
   return out;
 }
 
-const KNOWN_TYPES = ['field', 'season', 'cost', 'sale', 'worker', 'work', 'land', 'loan', 'payment', 'move'];
+export const RICE = ['Paddy', 'Milled rice', 'Bran', 'Husks'];
+
+export const itemKey = (item, unit) => `${String(item).trim().toLowerCase()}|${unit}`;
+
+// Kilograms in a sale, or null when it cannot be known.
+export function saleKg(sale) {
+  if (sale.unit === 'kg') return sale.quantity;
+  if (sale.unit === 'bags' && sale.bagKg) return round2(sale.quantity * sale.bagKg);
+  return null;
+}
+
+// Rice in store = harvest and milling, less sales, use and rice paid out.
+export function riceStock(live) {
+  const kg = Object.fromEntries(RICE.map(p => [p, 0]));
+  let uncounted = 0;
+  const add = (product, n) => { if (product in kg) kg[product] = round2(kg[product] + (n || 0)); };
+  live('harvest').forEach(h => add('Paddy', h.kg));
+  live('milling').forEach(m => {
+    add('Paddy', -m.paddyKg);
+    add('Milled rice', m.riceKg);
+    add('Bran', m.branKg);
+    add('Husks', m.huskKg);
+  });
+  live('riceuse').forEach(u => add(u.product, u.reason === 'Already in store' ? u.kg : -u.kg));
+  live('sale').forEach(s => {
+    const product = s.product === 'Seed' ? 'Paddy' : s.product;
+    if (!(product in kg)) return;
+    const n = saleKg(s);
+    if (n === null) uncounted += 1; else add(product, -n);
+  });
+  live('payment').forEach(p => add(p.riceProduct || 'Paddy', -(p.riceKg || 0)));
+  return { kg, uncounted };
+}
+
+// Inputs: bought (costs), added or saved, less used and planted.
+export function inputStock(live) {
+  const items = new Map();
+  const add = (item, unit, n, side) => {
+    if (!item || !n) return;
+    const key = itemKey(item, unit);
+    const row = items.get(key) || { key, item: item.trim(), unit, in: 0, out: 0, left: 0 };
+    row[side] = round2(row[side] + n);
+    row.left = round2(row.in - row.out);
+    items.set(key, row);
+  };
+  live('cost').forEach(c => add(c.stockItem, c.unit, c.quantity, 'in'));
+  live('stockin').forEach(r => add(r.item, r.unit, r.qty, 'in'));
+  live('riceuse').forEach(r => add(r.item, r.unit, r.kg, 'in'));
+  live('stockuse').forEach(r => add(r.item, r.unit, r.qty, 'out'));
+  live('planting').forEach(r => add(r.item, r.unit, r.kg, 'out'));
+  return [...items.values()].sort((a, b) => a.item.localeCompare(b.item));
+}
+
+export function addDays(iso, days) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return today(new Date(y, m - 1, d + days));
+}
+
+// Sprays whose waiting period is not finished on the harvest date.
+export function harvestWarnings(costs, seasonId, fieldIds, date) {
+  if (!date) return [];
+  return costs
+    .filter(c => c.waitDays > 0 && c.seasonId === seasonId && (c.splits || []).some(s => fieldIds.includes(s.fieldId)))
+    .map(c => ({ ...c, safe: addDays(c.date, c.waitDays) }))
+    .filter(c => c.date <= date && date < c.safe);
+}
+
+const KNOWN_TYPES = ['field', 'season', 'cost', 'sale', 'worker', 'work', 'land', 'loan', 'payment', 'move',
+  'seed', 'planting', 'harvest', 'milling', 'riceuse', 'stockin', 'stockuse'];
 
 export function makeBackup(records, now = new Date()) {
   return { app: 'rice-farm', format: 1, appVersion: APP_VERSION, savedAt: now.toISOString(), records };
@@ -148,4 +216,4 @@ export function countRecords(records) {
   return out;
 }
 
-export const countText = n => `${n.season} season(s), ${n.field} field(s), ${n.cost} cost(s), ${n.sale} sale(s), ${n.worker} worker(s)`;
+export const countText = n => `${n.season} season(s), ${n.field} field(s), ${n.cost} cost(s), ${n.sale} sale(s), ${n.worker} worker(s), ${n.harvest} harvest(s)`;
