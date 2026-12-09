@@ -1,6 +1,6 @@
 // Calculations and backup rules. No screen code here.
 
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '3.0.0';
 
 export const DEFAULT_SETTINGS = {
   id: 'settings',
@@ -66,7 +66,43 @@ export const costForField = (cost, fieldId) =>
 
 export const owedOn = cost => round2(Math.max(0, (cost.total || 0) - (cost.paid || 0)));
 
-const KNOWN_TYPES = ['settings', 'field', 'season', 'cost'];
+export const METHODS = ['Cash', 'Mobile money'];
+
+// Money paid: what was paid at the start plus later payments.
+export const paidOn = (record, payments = []) =>
+  round2((record.paid || 0) + payments.filter(p => p.refId === record.id && !p.deleted).reduce((a, p) => a + (p.amount || 0), 0));
+export const balanceOn = (record, payments) => round2(Math.max(0, (record.total || 0) - paidOn(record, payments)));
+
+// money > 0: you owe the worker. money < 0: the worker has an advance.
+export function workerBalance(workerId, work, payments) {
+  const jobs = work.filter(w => w.workerId === workerId && !w.deleted);
+  const paidList = payments.filter(p => p.refId === workerId && !p.deleted);
+  const total = (list, key) => round2(list.reduce((a, x) => a + (x[key] || 0), 0));
+  const earned = total(jobs, 'total');
+  const paid = total(paidList, 'amount');
+  return { earned, paid, money: round2(earned - paid), rice: round2(Math.max(0, total(jobs, 'riceKg') - total(paidList, 'riceKg'))) };
+}
+
+// How much should be in cash and in mobile money.
+export function moneyBalances(live) {
+  const out = Object.fromEntries(METHODS.map(m => [m, 0]));
+  const add = (method, amount) => {
+    const key = method || METHODS[0];
+    if (key in out) out[key] = round2(out[key] + amount);
+  };
+  live('sale').forEach(s => add(s.method, s.paid || 0));
+  live('cost').forEach(c => add(c.method, -(c.paid || 0)));
+  live('land').forEach(l => add(l.method, -(l.paid || 0)));
+  live('loan').forEach(l => add(l.method, l.amount || 0));
+  live('payment').forEach(p => add(p.method, (p.kind === 'sale' ? 1 : -1) * (p.amount || 0)));
+  live('move').forEach(m => {
+    if (m.from) add(m.from, -m.amount);
+    if (m.to) add(m.to, m.amount);
+  });
+  return out;
+}
+
+const KNOWN_TYPES = ['field', 'season', 'cost', 'sale', 'worker', 'work', 'land', 'loan', 'payment', 'move'];
 
 export function makeBackup(records, now = new Date()) {
   return { app: 'rice-farm', format: 1, appVersion: APP_VERSION, savedAt: now.toISOString(), records };
@@ -107,7 +143,9 @@ export function mergeRecords(current, incoming, now = Date.now()) {
 }
 
 export function countRecords(records) {
-  const out = { field: 0, season: 0, cost: 0 };
-  for (const r of records) if (!r.deleted && KNOWN_TYPES.includes(r.type) && r.type in out) out[r.type] += 1;
+  const out = Object.fromEntries(KNOWN_TYPES.map(t => [t, 0]));
+  for (const r of records) if (!r.deleted && r.type in out) out[r.type] += 1;
   return out;
 }
+
+export const countText = n => `${n.season} season(s), ${n.field} field(s), ${n.cost} cost(s), ${n.sale} sale(s), ${n.worker} worker(s)`;

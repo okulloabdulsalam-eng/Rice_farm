@@ -12,8 +12,8 @@ li { margin-bottom: 8px; } pre { overflow-x: auto; background: #F1F1F1; border: 
 </head>
 <body>
 <p><a href="./index.html">← Back to the app</a></p>
-<h1>Help (Stage 2)</h1>
-<p><a href="#cloud">Jump to G: Set up Google backup</a></p>
+<h1>Help (Stage 3)</h1>
+<p><a href="#stage3">New: sales, workers, land and money</a> · <a href="#cloud">Set up Google backup</a></p>
 
 <h2>A. Put the app online (once, on a computer)</h2>
 <p>This uses GitHub Pages. It is free and gives you an HTTPS address.</p>
@@ -139,5 +139,24 @@ service cloud.firestore {
 <li><b>Forgot PIN</b> asks you to sign in with Google again (needs internet).</li>
 </ol>
 <p>The PIN is light protection. It does not scramble your records, and someone who can use your Google account on the phone could reset it. Always keep your phone's own screen lock on.</p>
+<h2 id="stage3">J. Update from Stage 2</h2>
+<ol>
+<li>Press <b>Backup</b> and check it says <b>✓ Backed up</b>. Also press <b>Download My Data</b>.</li>
+<li>Upload all the Stage 3 files to GitHub. The Stage 3 zip has <b>no firebase-config.js</b>, so your Google settings stay. Do not delete that file on GitHub.</li>
+<li>Wait about 10 minutes, open the app and press <b>Update Now</b>. Do this on the phone and on the computer.</li>
+<li>Nothing changes in Firebase.</li>
+</ol>
+
+<h2>K. Sales, workers, land and money</h2>
+<ul>
+<li><b>Starting money:</b> More, Money, Move or Add Money. Choose From: Outside the farm, To: Cash (or Mobile money).</li>
+<li><b>Sale:</b> Add Sale. If the buyer pays part, type what they paid. Later press <b>Payments</b> on that sale.</li>
+<li><b>Receipt:</b> press <b>Receipt</b> on a sale, then send it or save it as PDF.</li>
+<li><b>Workers:</b> add the worker once, then <b>Record Work Done</b>. Press <b>Pay</b> for pay or an advance. Do not also enter that pay under Add Cost.</li>
+<li><b>Land:</b> More, Land and Rent. Rent entered here counts as a cost. Do not add it twice.</li>
+<li><b>Debts:</b> to record a supplier debt, add the cost and make "Paid now" smaller than the total.</li>
+<li><b>Loans:</b> enter money received and the total to repay. Do not add the interest under Add Cost; Reports will count it.</li>
+<li><b>Rice:</b> rice given to workers or landlords is noted here. It will be taken off your rice stock when Stock is added in Stage 4.</li>
+</ul>
 </body>
 </html>
