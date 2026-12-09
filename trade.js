@@ -497,6 +497,7 @@ export function makeScreens(ui) {
     const total = numberInput(l.total, { placeholder: 'With interest' });
     const due = h('input', { type: 'date', value: l.due || '' });
     const method = methodSelect(l.method);
+    const season = select([['', 'By the date received'], ...live('season').map(s => [s.id, s.name])], l.seasonId || '');
     return [
       backButton('#/money'), title(id ? 'Edit Loan' : 'Add Loan'),
       form(async () => {
@@ -506,14 +507,14 @@ export function makeScreens(ui) {
         if (back < repaid) throw new Error(`You already repaid ${cash(repaid)}.`);
         await save({
           ...l, id: id || db.newId(), type: 'loan', date: needDate(date), lender: need(lender, 'Lender'),
-          phone: phone.value.trim(), amount: got, total: back, paid: 0, due: due.value, method: method.value
+          phone: phone.value.trim(), amount: got, total: back, paid: 0, due: due.value, method: method.value, seasonId: season.value
         });
         toast('Loan saved');
         go('#/money');
       }, '✓ Save Loan',
         field('Date received', date), field('Lender', lender), field('Lender phone', phone),
         field(`Money received (${settings().currency})`, amount), field('Total to repay', total),
-        field('Pay back by', due), field('Received as', method))
+        field('Pay back by', due), field('Received as', method), field('Count the interest in season', season))
     ];
   }
 

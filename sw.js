@@ -1,11 +1,11 @@
 // Keeps a copy of the app on the phone so it opens without internet.
 // Change VERSION every time any app file changes.
 // This file only touches app files. It never touches your records.
-const VERSION = '5.0.0';
+const VERSION = '6.0.0';
 const CACHE = `ricefarm-app-${VERSION}`;
 const FILES = [
   './', './index.html', './styles.css', './app.js', './db.js', './logic.js', './guide.html',
-  './cloud.js', './sync.js', './lock.js', './trade.js', './stock.js', './diary.js', './firebase-config.js',
+  './cloud.js', './sync.js', './lock.js', './trade.js', './stock.js', './diary.js', './reports.js', './report-sums.js', './firebase-config.js',
   './firebase-app.js', './firebase-auth.js', './firebase-firestore-lite.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'
 ];

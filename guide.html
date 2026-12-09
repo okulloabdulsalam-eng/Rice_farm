@@ -12,7 +12,8 @@ li { margin-bottom: 8px; } pre { overflow-x: auto; background: #F1F1F1; border: 
 </head>
 <body>
 <p><a href="./index.html">← Back to the app</a></p>
-<h1>Help (Stage 5)</h1>
+<h1>Help</h1>
+<p><a href="#stage6">New: reports, budget and exports</a></p>
 <p><a href="#stage5">New: diary, photos and reminders</a></p>
 <p><a href="#stage4">New: seeds, planting, harvest and stock</a></p>
 <p><a href="#stage3">New: sales, workers, land and money</a> · <a href="#cloud">Set up Google backup</a></p>
@@ -194,6 +195,27 @@ service cloud.firestore {
 <li>The days are examples. Change them with <b>Change Reminder Days</b>, or edit one reminder. A reminder you edited is not moved again.</li>
 <li><b>Alarms:</b> the app cannot ring when closed. Press <b>Add to Google Calendar</b> (needs internet). On a computer you can instead use <b>Save Calendar File</b> and import it in Google Calendar's settings.</li>
 <li>Loans with a "Pay back by" date show in reminders by themselves.</li>
+</ul>
+<h2 id="stage6">P. Update from Stage 5</h2>
+<ol>
+<li>Check <b>✓ Backed up</b> and press <b>Download My Data</b>.</li>
+<li>Upload all the Stage 6 files to GitHub. Keep your <b>firebase-config.js</b> there.</li>
+<li>Wait about 10 minutes, then press <b>Update Now</b> on each device.</li>
+</ol>
+
+<h2>Q. Reports and what the numbers mean</h2>
+<ul>
+<li><b>Money spent:</b> Add Cost, plus workers' pay, land rent and loan interest. Family work counts as 0. Rice paid to workers counts at the value you typed. A harvest share given to a landlord is not a money cost.</li>
+<li><b>Sales:</b> all sales, even if the buyer has not paid yet. Rice still in your store is not counted.</li>
+<li><b>Profit or loss:</b> sales minus money spent.</li>
+<li><b>Acres:</b> each field counts once for every season in which it has records.</li>
+<li><b>Yield per acre:</b> paddy kg divided by the acres you harvested.</li>
+<li><b>Cost per kg:</b> money spent divided by paddy harvested.</li>
+<li><b>Break-even price:</b> the lowest price per kg that pays back your costs, after taking away rice used to pay workers or the landlord. It means little until the harvest is recorded.</li>
+<li><b>Loan interest</b> is shared between all fields by acres. Do not also add it under Add Cost.</li>
+<li><b>Budget:</b> set one amount for each cost type in a season. Workers' pay is counted under the task, for example Weeding.</li>
+<li><b>PDF:</b> press <b>Save PDF</b>, then choose "Save as PDF" as the printer.</li>
+<li><b>Excel:</b> press <b>Save Excel/CSV</b> and open the file with Excel or Google Sheets. The CSV files are for reading; they cannot restore the app. Use <b>Download My Data</b> for that.</li>
 </ul>
 </body>
 </html>

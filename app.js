@@ -6,6 +6,7 @@ import { makePin, checkPin } from './lock.js';
 import { makeScreens } from './trade.js';
 import { makeStockScreens } from './stock.js';
 import { makeDiaryScreens } from './diary.js';
+import { makeReportScreens } from './reports.js';
 import {
   APP_VERSION, DEFAULT_SETTINGS, today, parseNumber, money, round2, costTotal,
   splitAmount, costForField, balanceOn, makeBackup, readBackup, mergeRecords, countRecords, countText, METHODS
@@ -197,7 +198,7 @@ async function sync() {
 function refresh(received) {
   if (locked || document.querySelector('dialog')) return;
   const route = location.hash.replace(/^#\/?/, '');
-  if (route === 'backup' || (received && ['', 'fields', 'seasons', 'costs', 'more', 'sales', 'workers', 'land', 'money', 'iowe', 'owed', 'seeds', 'stock', 'stocklog', 'diary', 'reminders'].includes(route))) render();
+  if (route === 'backup' || (received && ['', 'fields', 'seasons', 'costs', 'more', 'sales', 'workers', 'land', 'money', 'iowe', 'owed', 'seeds', 'stock', 'stocklog', 'diary', 'reminders', 'reports', 'compare', 'owing'].includes(route))) render();
   else redrawStatus();
 }
 
@@ -307,15 +308,9 @@ function pinScreen() {
 
 // ---------- screens ----------
 
-const SOON = {
-  reports: ['Reports', 6],
- budget: ['Season Budget', 6]
-};
-
-function tile(icon, label, path, soon) {
-  return h('button', { class: `tile ${soon ? 'later' : ''}`, type: 'button', onclick: () => go(path) },
-    h('span', { class: 'icon', 'aria-hidden': 'true' }, icon), h('span', {}, label),
-    soon ? h('small', {}, 'Coming soon') : null);
+function tile(icon, label, path) {
+  return h('button', { class: 'tile', type: 'button', onclick: () => go(path) },
+    h('span', { class: 'icon', 'aria-hidden': 'true' }, icon), h('span', {}, label));
 }
 
 function homeScreen() {
@@ -337,15 +332,10 @@ function homeScreen() {
       tile('👥', 'Workers', '#/workers'),
       tile('📦', 'Stock', '#/stock'),
       tile('📔', 'Diary', '#/note/new'),
-      tile('📊', 'Reports', '#/soon/reports', true),
+      tile('📊', 'Reports', '#/reports'),
       tile('☁️', 'Backup', '#/backup')),
     button('☰ More', () => go('#/more'))
   ];
-}
-
-function soonScreen(key) {
-  const [name, stage] = SOON[key] || ['This part', 'a later'];
-  return [backButton('#/'), title(name), card(h('p', {}, `This part is not built yet. It comes in Stage ${stage}.`))];
 }
 
 function moreScreen() {
@@ -360,8 +350,7 @@ function moreScreen() {
     button('📅 Seasons', () => go('#/seasons'), 'row'),
     button('⚙️ Settings', () => go('#/settings'), 'row'),
     button('❓ Help', () => { location.href = './guide.html'; }, 'row'),
-    Object.entries(SOON).filter(([k]) => ['budget'].includes(k))
-      .map(([k, [name]]) => button(`⏳ ${name} (coming soon)`, () => go(`#/soon/${k}`), 'row later'))
+    button('🎯 Season Budget', () => go('#/budget'), 'row')
   ];
 }
 
@@ -373,7 +362,8 @@ async function remove(record, what, backTo, blockedReason) {
   const linked = [
     ...live('payment').filter(p => p.refId === record.id),
     ...live('photo').filter(p => p.diaryId === record.id),
-    ...live('reminder').filter(r => r.plantingId === record.id && !r.done)
+    ...live('reminder').filter(r => r.plantingId === record.id && !r.done),
+    ...live('budget').filter(b => b.seasonId === record.id)
   ];
   const also = linked.length
     ? ` Its linked ${[...new Set(linked.map(l => `${l.type}(s)`))].join(' and ')} (${linked.length}) will be deleted too.` : '';
@@ -798,6 +788,10 @@ const diary = makeDiaryScreens({
   button, backButton, title, card, input, numberInput, select, field, form, readNumber, need,
   searchList, seasonSelect, needSetup
 });
+const reports = makeReportScreens({
+  h, db, save, toast, go, cash, live, byId, settings, byName, remove, render: () => render(),
+  button, backButton, title, card, numberInput, select, field, form, readNumber, need
+});
 const stock = makeStockScreens({
   remindersFor: p => diary.remindersFor(p),
   h, db, save, toast, ask, go, cash, niceDate, live, byId, settings, byName, remove,
@@ -846,11 +840,14 @@ function screenFor(hash) {
   if (a === 'reminders') return diary.remindersScreen();
   if (a === 'reminder') return diary.reminderForm(pick);
   if (a === 'rules') return diary.rulesScreen();
+  if (a === 'reports') return reports.reportsScreen();
+  if (a === 'budget') return reports.budgetScreen();
+  if (a === 'compare') return reports.compareScreen();
+  if (a === 'owing') return reports.owingScreen();
   if (a === 'backup') return backupScreen();
   if (a === 'pin') return pinScreen();
   if (a === 'more') return moreScreen();
   if (a === 'settings') return settingsScreen();
-  if (a === 'soon') return soonScreen(b);
   return homeScreen();
 }
 

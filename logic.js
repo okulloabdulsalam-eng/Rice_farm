@@ -1,6 +1,6 @@
 // Calculations and backup rules. No screen code here.
 
-export const APP_VERSION = '5.0.0';
+export const APP_VERSION = '6.0.0';
 
 export const DEFAULT_SETTINGS = {
   id: 'settings',
@@ -216,7 +216,7 @@ export function icsFile(reminders, now = new Date()) {
 }
 
 const KNOWN_TYPES = ['field', 'season', 'cost', 'sale', 'worker', 'work', 'land', 'loan', 'payment', 'move',
-  'seed', 'planting', 'harvest', 'milling', 'riceuse', 'stockin', 'stockuse', 'diary', 'photo', 'reminder'];
+  'seed', 'planting', 'harvest', 'milling', 'riceuse', 'stockin', 'stockuse', 'diary', 'photo', 'reminder', 'budget'];
 
 export function makeBackup(records, now = new Date()) {
   return { app: 'rice-farm', format: 1, appVersion: APP_VERSION, savedAt: now.toISOString(), records };
